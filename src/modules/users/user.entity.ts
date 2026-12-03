@@ -5,7 +5,7 @@ type ProfileChanges = {
     lastName?: string
 }
 
-type UserProps = {
+ export type UserProps = {
     id: string
     username: string
     passwordHash: string
