@@ -18,8 +18,8 @@ const userSchema = new mongoose.Schema({
         type: String,
         trim: true,
         required: true,
-        unique: true ,
-        lowercase: true  
+        unique: true,
+        lowercase: true
     },
 
     firstName: {
@@ -40,15 +40,10 @@ const userSchema = new mongoose.Schema({
         default: true
     },
 
-    isStaff: {
-        type: Boolean,
-        default: false,
-        required: true
-    },
-
-    isAdmin: {
-        type: Boolean,
-        default: false,
+    role: {
+        type: String,
+        enum: ['Admin', 'User'],
+        default: 'User',
         required: true
     }
 

@@ -5,7 +5,9 @@ type ProfileChanges = {
     lastName?: string
 }
 
- export type UserProps = {
+type UserRole = 'User' | 'Admin'
+
+export type UserProps = {
     id: string
     username: string
     passwordHash: string
@@ -13,8 +15,7 @@ type ProfileChanges = {
     firstName: string
     lastName: string
     isActive: boolean
-    isStaff: boolean
-    isAdmin: boolean
+    role: UserRole
 }
 
 export class User {
@@ -25,8 +26,7 @@ export class User {
     private firstName: string
     private lastName: string
     private isActive: boolean
-    private isStaff: boolean
-    private isAdmin: boolean
+    private role: UserRole
 
     constructor(props: UserProps) {
         this.id = props.id
@@ -36,8 +36,7 @@ export class User {
         this.firstName = props.firstName
         this.lastName = props.lastName
         this.isActive = props.isActive
-        this.isStaff = props.isStaff
-        this.isAdmin = props.isAdmin
+        this.role = props.role
 
         this.initialize()
     }
@@ -85,37 +84,30 @@ export class User {
         } = changes
 
         this.applyProfile(username, email, firstName, lastName)
-    }
+    };
 
     // isActive
     public activate(): void {
         this.isActive = true
-    }
+    };
     public deactivate(): void {
         this.isActive = false
-    }
+    };
 
-    //isAdmin & isStaff
+    // Permissions
     public grantAdmin(): void {
-        this.isStaff = true
-        this.isAdmin = true
-    }
-    public revokeAdmin(): void {
-        this.isAdmin = false
-    }
-    public grantStaff(): void {
-        this.isStaff = true
-    }
-    public revokeStaff(): void {
-        this.isAdmin = false
-        this.isStaff = false
-    }
+        this.role = 'Admin'
+    };
 
-    private validateRole(isStaff: boolean, isAdmin: boolean): void {
-        if (isAdmin && !isStaff) {
-            throw new Error('Admin must have Staff status')
+    public revokeAdmin(): void {
+        this.role = 'User'
+    };
+
+    private validateRole(role: UserRole): void {
+        if (role !== 'Admin' && role !== 'User') {
+            throw new Error('Invalid user role')
         }
-    }
+    };
 
     // passwordHash:
     private validatePasswordHash(passwordHash: string): void {
@@ -125,39 +117,34 @@ export class User {
         if (passwordHash.trim().length === 0) {
             throw new Error('Password hash cannot be empty')
         }
-    }
+    };
 
     public changePasswordHash(passwordHash: string): void {
         this.validatePasswordHash(passwordHash)
         this.passwordHash = passwordHash
-    }
+    };
 
     // Initialize
     private initialize(): void {
-          if (typeof this.id !== 'string') {
+        if (typeof this.id !== 'string') {
             throw new Error('ID must be a string')
         }
         if (this.id.trim().length === 0) {
             throw new Error('User ID cannot be empty')
         }
-        if (
-            typeof this.isActive !== 'boolean' ||
-            typeof this.isStaff !== 'boolean' ||
-            typeof this.isAdmin !== 'boolean'
-        ) {
-            throw new Error('Invalid user status or role')
+        if (typeof this.isActive !== 'boolean') {
+            throw new Error('Invalid isActive')
         }
 
-        this.validateRole(this.isStaff, this.isAdmin)
+        this.validateRole(this.role)
         this.validatePasswordHash(this.passwordHash)
-
         this.applyProfile(
             this.username,
             this.email,
             this.firstName,
             this.lastName
         )
-    }
+    };
 
     // Read State
     public getState() {
@@ -168,8 +155,12 @@ export class User {
             firstName: this.firstName,
             lastName: this.lastName,
             isActive: this.isActive,
-            isStaff: this.isStaff,
-            isAdmin: this.isAdmin
+            role: this.role
         }
+    };
+
+    // TODO(security): isolate credential access from the User entity.
+    public getPasswordHash(): string {
+        return this.passwordHash
     }
-} 
+};
