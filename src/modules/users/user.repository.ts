@@ -1,7 +1,9 @@
 import { User } from "./user.entity.js";
 import UserModel from "./user.model.js";
+import type { UserData } from "./user.model.js";
 
-type UserDocument = InstanceType<typeof UserModel>
+type UserPersistenceData = Omit<UserData, 'createdAt' | 'updatedAt'>;
+type UserDocument = InstanceType<typeof UserModel>;
 
 export interface IUserRepository {
     findById(id: string): Promise<User | null>;
@@ -51,6 +53,31 @@ export class MongoUserRepository implements IUserRepository {
         return this.toEntity(document)
     };
 
-
     // Mapper: Domain Entity -> Persistence Data
+    private toPersistence(user: User): UserPersistenceData {
+        const { id, ...state } = user.getState()
+        return {
+            ...state,
+            passwordHash: user.getPasswordHash()
+        }
+    }
+
+    public async create(user: User): Promise<void> {
+        await UserModel.create({
+            _id: user.id,
+            ...this.toPersistence(user)
+        })
+    }
+
+    public async update(user: User): Promise<void> {
+        const result = await UserModel.updateOne(
+            { _id: user.id },
+            { $set: this.toPersistence(user) },
+            { runValidators: true }
+        ).exec()
+
+        if (result.matchedCount === 0) {
+            throw new Error('User not found');
+        }
+    }
 };

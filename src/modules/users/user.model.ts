@@ -47,6 +47,7 @@ const userSchema = new mongoose.Schema({
         default: 'User',
         required: true
     }
-}, { collection: 'users', timestamps: true })
+}, { collection: 'users', timestamps: true });
 
+export type UserData = mongoose.InferSchemaType<typeof userSchema>
 export default mongoose.model('User', userSchema)
