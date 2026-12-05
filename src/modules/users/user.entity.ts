@@ -1,11 +1,13 @@
+export const ROLES = ['Admin', 'User'] as const;
+export type Role = (typeof ROLES)[number];
+export const isRole = (value: unknown): value is Role => ROLES.some((role) => role === value);
+
 type ProfileChanges = {
     username?: string
     email?: string
     firstName?: string
     lastName?: string
 }
-
-type UserRole = 'User' | 'Admin'
 
 export type UserProps = {
     id: string
@@ -15,7 +17,7 @@ export type UserProps = {
     firstName: string
     lastName: string
     isActive: boolean
-    role: UserRole
+    role: Role
 }
 
 export class User {
@@ -26,7 +28,7 @@ export class User {
     private firstName: string
     private lastName: string
     private isActive: boolean
-    private role: UserRole
+    private role:Role
 
     constructor(props: UserProps) {
         this.id = props.id
@@ -103,8 +105,8 @@ export class User {
         this.role = 'User'
     };
 
-    private validateRole(role: UserRole): void {
-        if (role !== 'Admin' && role !== 'User') {
+    private validateRole(role: Role): void {
+        if (!isRole(role)) {
             throw new Error('Invalid user role')
         }
     };

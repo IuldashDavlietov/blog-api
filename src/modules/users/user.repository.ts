@@ -3,7 +3,6 @@ import UserModel from "./user.model.js";
 
 type UserDocument = InstanceType<typeof UserModel>
 
-
 export interface IUserRepository {
     findById(id: string): Promise<User | null>;
     findByEmail(email: string): Promise<User | null>;
@@ -14,7 +13,7 @@ export interface IUserRepository {
 
 export class MongoUserRepository implements IUserRepository {
 
-//  // Mapper: Database -> Domain Entity
+    //  // Mapper: Database -> Domain Entity
     private toEntity(document: UserDocument): User {
         return new User({
             id: document._id.toString(),
@@ -24,8 +23,7 @@ export class MongoUserRepository implements IUserRepository {
             firstName: document.firstName,
             lastName: document.lastName,
             isActive: document.isActive,
-            isStaff: document.isStaff,
-            isAdmin: document.isAdmin
+            role: document.role
         })
     }
 
@@ -53,6 +51,6 @@ export class MongoUserRepository implements IUserRepository {
         return this.toEntity(document)
     };
 
+
     // Mapper: Domain Entity -> Persistence Data
-    
 };

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { ROLES } from "./user.entity.js";
 
 const userSchema = new mongoose.Schema({
     username: {
@@ -42,11 +43,10 @@ const userSchema = new mongoose.Schema({
 
     role: {
         type: String,
-        enum: ['Admin', 'User'],
+        enum: ROLES,
         default: 'User',
         required: true
     }
-
 }, { collection: 'users', timestamps: true })
 
 export default mongoose.model('User', userSchema)
