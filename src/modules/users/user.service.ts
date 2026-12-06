@@ -4,9 +4,7 @@ import type { RegisterUserInput, LoginUserInput, UpdateUserInput, ChangePassword
 import type { TokenService } from "../../shared/security/token.js";
 import { User, isRole } from "./user.entity.js";
 import type { Role } from "./user.entity.js";
-
-
-
+import { AuthenticationError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../shared/error/app.errors.js";
 export class UserService {
     constructor(
         private readonly userRepository: IUserRepository,
@@ -19,21 +17,17 @@ export class UserService {
     public async register(input: RegisterUserInput) {
         const username = input.username.trim();
         const email = input.email.trim().toLowerCase();
-
         const existingUsername =
             await this.userRepository.findByUserName(username);
         if (existingUsername) {
-            throw new Error("Username is already taken");
+            throw new ConflictError("Username is already taken");
         }
-
         const existingEmail =
             await this.userRepository.findByEmail(email);
         if (existingEmail) {
-            throw new Error("Email is already taken");
+            throw new ConflictError("Email is already taken");
         }
-
         const passwordHash = await this.passwordHasher.hash(input.password);
-
         const user = new User({
             id: this.generateId(),
             username,
@@ -44,27 +38,21 @@ export class UserService {
             isActive: true,
             role: 'User'
         })
-
         await this.userRepository.create(user)
         return user.getState()
     }
 
     // Authentication
-    public async login(input: LoginUserInput): Promise<{
-        user: ReturnType<User['getState']>;
-        accessToken: string
-    }> {
+    public async login(input: LoginUserInput): Promise<{ user: ReturnType<User['getState']>; accessToken: string }> {
         const username = input.username.trim();
         const user = await this.userRepository.findByUserName(username);
-
         if (!user) {
-            throw new Error('Invalid credentials')
+            throw new AuthenticationError('Invalid credentials')
         }
         const isPasswordValid = await this.passwordHasher.verify(user.getPasswordHash(), input.password)
         if (!isPasswordValid || !user.getState().isActive) {
-            throw new Error("Invalid credentials");
+            throw new AuthenticationError("Invalid credentials");
         }
-
         const accessToken = this.tokenService.sign(user.id);
         return {
             user: user.getState(),
@@ -76,7 +64,7 @@ export class UserService {
     public async getById(id: string): Promise<ReturnType<User['getState']>> {
         const user = await this.userRepository.findById(id);
         if (!user) {
-            throw new Error('User not found');
+            throw new NotFoundError('User not found');
         }
         return user.getState()
     };
@@ -84,7 +72,6 @@ export class UserService {
     // Get all users
     public async getAll(): Promise<ReturnType<User['getState']>[]> {
         const users = await this.userRepository.findAll();
-
         return users.map(user => user.getState());
     }
 
@@ -93,7 +80,7 @@ export class UserService {
 
         const user = await this.userRepository.findById(id);
         if (!user) {
-            throw new Error('User not found');
+            throw new NotFoundError('User not found');
         }
 
         const state = user.getState();
@@ -103,14 +90,14 @@ export class UserService {
             const existingUser =
                 await this.userRepository.findByUserName(username);
             if (existingUser) {
-                throw new Error('Username is already taken');
+                throw new ConflictError('Username is already taken');
             }
         }
         if (email !== state.email) {
             const existingUser =
                 await this.userRepository.findByEmail(email);
             if (existingUser) {
-                throw new Error('Email is already taken');
+                throw new ConflictError('Email is already taken');
             }
         }
         user.changeProfile({
@@ -127,11 +114,11 @@ export class UserService {
     public async changePassword(id: string, input: ChangePasswordUserInput): Promise<void> {
         const user = await this.userRepository.findById(id);
         if (!user) {
-            throw new Error('User not found')
+            throw new NotFoundError('User not found')
         }
         const isPasswordValid = await this.passwordHasher.verify(user.getPasswordHash(), input.currentPassword);
         if (!isPasswordValid) {
-            throw new Error('Invalid current password')
+            throw new ForbiddenError('Invalid current password')
         }
         const newPasswordHash = await this.passwordHasher.hash(input.newPassword);
         user.changePasswordHash(newPasswordHash);
@@ -152,11 +139,11 @@ export class UserService {
     // Change user role
     public async changeRole(id: string, role: Role): Promise<ReturnType<User['getState']>> {
         if (!isRole(role)) {
-            throw new Error('Invalid roe')
+            throw new ValidationError('Invalid role')
         }
         const user = await this.userRepository.findById(id)
         if (!user) {
-            throw new Error('User not found');
+            throw new NotFoundError('User not found');
         }
         if (role === 'Admin') {
             user.grantAdmin()
@@ -168,25 +155,17 @@ export class UserService {
     };
 
     // Change account activity
-    public async changeActivity(
-        id: string,
-        isActive: boolean
-    ): Promise<ReturnType<User['getState']>> {
-
+    public async changeActivity(id: string, isActive: boolean): Promise<ReturnType<User['getState']>> {
         const user = await this.userRepository.findById(id);
-
         if (!user) {
-            throw new Error('User not found');
+            throw new NotFoundError('User not found');
         }
-
         if (isActive) {
             user.activate();
         } else {
             user.deactivate();
         }
-
         await this.userRepository.update(user);
-
         return user.getState();
     };
 };

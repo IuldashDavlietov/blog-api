@@ -1,3 +1,4 @@
+import { NotFoundError } from "../../shared/error/app.errors.js";
 import { User } from "./user.entity.js";
 import UserModel from "./user.model.js";
 import type { UserData } from "./user.model.js";
@@ -91,7 +92,7 @@ export class MongoUserRepository implements IUserRepository {
             { runValidators: true }
         ).exec()
         if (result.matchedCount === 0) {
-            throw new Error('User not found');
+            throw new NotFoundError('User not found');
         }
     }
 
@@ -100,9 +101,8 @@ export class MongoUserRepository implements IUserRepository {
         const result = await UserModel.deleteOne({
             _id: id
         }).exec();
-
         if (result.deletedCount === 0) {
-            throw new Error('User not found');
+            throw new NotFoundError('User not found');
         }
     }
 };

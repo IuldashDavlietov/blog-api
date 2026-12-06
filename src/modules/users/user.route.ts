@@ -1,0 +1,34 @@
+import { Router } from "express";
+import type { UserController } from "./user.controller.js";
+import type { authenticate } from '../../middlewares/authentication.middleware.js';
+import { authorize, requireUserAccess, requireAdmin } from "../../middlewares/ authorization.middleware.js";
+import { validateObjectId } from '../../middlewares/validation.middleware.js'
+
+export function createUserRouter(controller: UserController, authMiddleware: ReturnType<typeof authenticate>) {
+    const router = Router();
+
+    // Public routes
+    router.post('/register', controller.register);
+    router.post('/login', controller.login);
+
+    // All subsequent routes require authentication
+    router.use(authMiddleware);
+
+    // Validate resource ID
+    router.param('id', validateObjectId);
+
+    // Read operations
+    router.get('/', authorize('read:users'), requireAdmin, controller.getAll);
+    router.get('/:id', authorize('read:users'), requireUserAccess(true), controller.getById);
+
+    // Account management
+    router.patch('/:id', authorize('update:users'), requireUserAccess(true), controller.updateProfile);
+    router.patch('/:id/password', authorize('update:users'), requireUserAccess(), controller.changePassword);
+
+    // Administrative operations
+    router.post('/', authorize('create:users'), requireAdmin, controller.createUser);
+    router.patch('/:id/role', authorize('update:users'), requireAdmin, controller.changeRole);
+    router.patch('/:id/activity', authorize('update:users'), requireAdmin, controller.changeActivity);
+
+    return router;
+}
