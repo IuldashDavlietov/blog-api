@@ -4,6 +4,7 @@ import { env } from "./shared/config/env.js";
 import { Argon2PasswordHasher } from "./shared/security/password.js";
 import { JwtTokenService } from "./shared/security/token.js";
 import { createUserModule } from "./modules/users/user.composition.js";
+import { healthRouter } from "./routes/health.route.js";
 
 // Composes application modules and shared dependencies.
 export function createApiRouter() {
@@ -23,7 +24,8 @@ export function createApiRouter() {
         generateId
     );
 
-    // Mount module routes
+    // Mount application routes
+    router.use(healthRouter);
     router.use('/users', users.router);
 
     return router;
