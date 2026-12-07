@@ -1,4 +1,5 @@
-import { mongo } from 'mongoose';
+import mongoose, { mongo } from 'mongoose';
+import type { ClientSession } from 'mongoose';
 import { ConflictError, NotFoundError } from '../../shared/error/app.errors.js';
 import { Category } from './category.entity.js';
 import CategoryModel, { categoryNameCollation } from './category.model.js';
@@ -15,6 +16,14 @@ export interface CategoryExistence {
     exists(id: string): Promise<boolean>;
 }
 
+export interface CategoryWriteGuard {
+    withCategoryWriteGuard<T>(id: string, operation: (session: ClientSession) => Promise<T>): Promise<T>;
+}
+
+export interface BlogCategoryReferences {
+    hasCategoryReference(id: string, session: ClientSession): Promise<boolean>;
+}
+
 export interface ICategoryRepository extends CategoryExistence {
     findById(id: string): Promise<CategoryView | null>;
     findAll(query: CategoryListQuery): Promise<{ items: CategoryView[]; total: number }>;
@@ -27,7 +36,9 @@ export async function ensureCategoryIndexes(): Promise<void> {
     await CategoryModel.createIndexes();
 }
 
-export class MongoCategoryRepository implements ICategoryRepository {
+export class MongoCategoryRepository implements ICategoryRepository, CategoryWriteGuard {
+    constructor(private readonly blogReferences: BlogCategoryReferences) {}
+
     private toView(document: CategoryDocument): CategoryView {
         const category = new Category(document._id.toString(), document.name);
         return { ...category.getState(), createdAt: document.createdAt, updatedAt: document.updatedAt };
@@ -94,10 +105,25 @@ export class MongoCategoryRepository implements ICategoryRepository {
         }
     }
 
+    public withCategoryWriteGuard<T>(id: string, operation: (session: ClientSession) => Promise<T>): Promise<T> {
+        return mongoose.connection.transaction(async session => {
+            // An actual write coordinates deletion and new references on the same document.
+            const result = await CategoryModel.updateOne(
+                { _id: id }, { $inc: { referenceVersion: 1 } }, { session, timestamps: false }
+            ).exec();
+            if (result.matchedCount === 0) {
+                throw new NotFoundError('Category not found');
+            }
+            return operation(session);
+        }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, readPreference: 'primary' });
+    }
+
     public async delete(id: string): Promise<void> {
-        const result = await CategoryModel.deleteOne({ _id: id }).exec();
-        if (result.deletedCount === 0) {
-            throw new NotFoundError('Category not found');
-        }
+        await this.withCategoryWriteGuard(id, async session => {
+            if (await this.blogReferences.hasCategoryReference(id, session)) {
+                throw new ConflictError('Category is referenced by a blog');
+            }
+            await CategoryModel.deleteOne({ _id: id }, { session }).exec();
+        });
     }
 }

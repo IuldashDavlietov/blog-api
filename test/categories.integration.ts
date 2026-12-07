@@ -5,6 +5,7 @@ import type { Server } from 'node:http';
 import { after, before, beforeEach, test } from 'node:test';
 import { promisify } from 'node:util';
 import mongoose from 'mongoose';
+import { ensureBlogIndexes, MongoBlogRepository } from '../src/modules/blogs/blog.repository.js';
 import { createCategoryModule } from '../src/modules/categories/category.composition.js';
 import CategoryModel from '../src/modules/categories/category.model.js';
 import { ensureCategoryIndexes } from '../src/modules/categories/category.repository.js';
@@ -23,7 +24,7 @@ const secret = randomBytes(32).toString('hex');
 const tokens = new JwtTokenService(secret);
 const generateId = () => new mongoose.Types.ObjectId().toHexString();
 const users = new MongoUserRepository();
-const { categoryLookup } = createCategoryModule(generateId, authenticate(tokens, users));
+const { categoryLookup } = createCategoryModule(generateId, authenticate(tokens, users), new MongoBlogRepository());
 
 let server: Server;
 let baseUrl: string;
@@ -37,6 +38,7 @@ before(async () => {
     await mongoose.connect(databaseUri, { serverSelectionTimeoutMS: 3000 });
     await ensureUserIndexes();
     await ensureCategoryIndexes();
+    await ensureBlogIndexes();
     for (const role of ['Admin', 'User'] as const) {
         const id = generateId();
         await users.create(new User({ id, role, username: role, email: role + '@example.com',

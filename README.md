@@ -192,14 +192,61 @@ The list accepts `page` (default `1`), `limit` (default `20`, maximum `100`),
 `updatedAt`, default `createdAt`), and `order` (`asc` or `desc`, default `asc`).
 It returns `{ success, data, pagination: { page, limit, total, totalPages } }`.
 
-#### Required Blogs integration (Task 04)
+Deleting a category referenced by any blog, including a draft, returns `409`.
 
-Blogs must validate category references through the Categories existence
-contract. Task 04 must also reject deletion of any category referenced by a Blog
-with `409 Conflict` and coordinate reference writes with category deletion so
-concurrent operations cannot leave dangling references. The current category
-delete removes the document directly. The cross-module guarantee begins when
-the Blogs integration implements and tests that policy.
+### Blogs
+
+| Method | Endpoint | Access | Success |
+| ------ | -------- | ------ | ------- |
+| GET | `/blogs` | Authenticated User / Admin | `200` with pagination |
+| GET | `/blogs/:id` | Authenticated User / Admin | `200` |
+| POST | `/blogs` | Authenticated User / Admin | `201` |
+| PATCH | `/blogs/:id` | Author / Admin | `200` |
+| DELETE | `/blogs/:id` | Author / Admin | `204` |
+
+Users see published blogs and their own drafts. Admins see every blog. The
+same visibility filter applies to individual reads, list items and list totals.
+An inaccessible draft returns `404`. Attempts to edit or delete another
+author's published blog return `403`. The API assigns `userId` from the
+authenticated account, including when an Admin creates a blog.
+
+Create requires `title` (1–200 characters), `content` (1–10,000 characters),
+and `categoryId` (a 24-character ObjectId string). Optional `isPublish`
+defaults to `false`. Optional `image` is an HTTP(S) URL of up to 2,048 characters
+without user credentials. PATCH accepts these same fields and requires at least
+one. Set `image` to `null` in PATCH to remove it. String length limits apply
+after trimming. An unknown category returns `404`.
+
+Responses use string ObjectIds and include `createdAt` and `updatedAt`.
+`likes` and `countOfVisitors` start at `0` and are server-managed. The ERD's SQL
+`serial` on `likes` is represented as a numeric count in MongoDB. Publication
+uses the ERD's `isPublish` field name.
+
+The list accepts `categoryId`, `isPublish` (`true` or `false`), a literal
+case-insensitive substring `search` across title and content (1–100 characters),
+`page` (1–10,000, default `1`), `limit` (1–100, default `20`), `sortBy` (`title`,
+`createdAt` or `updatedAt`, default `createdAt`), and `order` (`asc` or `desc`,
+default `asc`). Results use the Users pagination envelope and an ID tie-breaker.
+
+#### Referential integrity and database topology
+
+The API requires a transaction-capable MongoDB replica set or sharded cluster.
+Startup rejects standalone MongoDB. Creating a blog, changing its category,
+and deleting a category each write a private guard field on the target Category
+inside a transaction. Category deletion checks the Blogs category index in the
+same transaction. This shared write forces competing transactions to conflict
+and retry with a new snapshot across application instances. A Blog write that
+wins makes deletion return `409`. A deletion that wins makes the Blog write
+return `404`. The driver retries transient transaction errors and uncertain
+commits. The guard does not change timestamps or appear in category responses.
+This guarantee applies to writes through the application; direct maintenance
+writes must preserve the same invariant.
+
+#### Required Comments integration (Task 05)
+
+Blogs exposes an existence-and-visibility lookup for Comments. Comment writes
+must also coordinate with Blog deletion and respect existing Comment references,
+including under concurrency. User deletion requires a separate integrity policy.
 
 ## 🧪 Testing
 
@@ -230,9 +277,11 @@ The implemented scenarios verify the complete request lifecycle, including middl
 Administrative workflows and additional edge cases remain to be tested.
 
 `pnpm test` runs regression tests without MongoDB. For the MongoDB
-regression suite, set `USERS_TEST_MONGO_URI` to a disposable local instance,
-such as `mongodb://127.0.0.1:27017`, and run `pnpm test:integration`. The suite
-uses a randomly named database and drops that database when it finishes.
+regression suite, set `USERS_TEST_MONGO_URI` to a disposable local MongoDB
+replica set with a writable primary, such as a single-node replica set at
+`mongodb://127.0.0.1:27017`, and run `pnpm test:integration`. Each suite uses a
+randomly named database and drops it when finished. With Docker, publish the
+same port that the replica set advertises to the local driver.
 
 ## 🤖 AI-Assisted Development
 
@@ -285,7 +334,7 @@ AI-generated code is treated as an implementation contribution rather than an au
 
 - Node.js
 - pnpm
-- MongoDB
+- MongoDB replica set or sharded cluster with transaction support
 
 ### Installation
 
@@ -318,8 +367,8 @@ Environment variables and credentials must not be committed to version control.
 `CORS_ORIGINS` accepts a comma-separated list of HTTP(S) origins without paths or
 trailing slashes. It defaults to `http://localhost:5173`. Set it to an empty
 string to disable cross-origin browser access. Startup waits for the Users
-unique indexes on `username` and `email` and the Categories unique name index.
-It fails if existing data or indexes
+unique indexes on `username` and `email`, the Categories unique name index, and
+the Blogs reference and filtering indexes. It fails if existing data or indexes
 prevent MongoDB from creating them.
 
 ### First Administrator
@@ -351,7 +400,7 @@ default proxy settings, so a reverse proxy can cause clients to share a limit.
 | `pnpm start` | Start the compiled application |
 | `pnpm typecheck` | Verify TypeScript types |
 | `pnpm test` | Run regression tests without MongoDB |
-| `pnpm test:integration` | Run Users and Categories regression tests with disposable local MongoDB |
+| `pnpm test:integration` | Run Users, Categories and Blogs tests on a disposable MongoDB replica set |
 | `pnpm admin:bootstrap` | Initialize the first administrator after building |
 
 ## 🗺️ Development Roadmap
@@ -370,7 +419,7 @@ default proxy settings, so a reverse proxy can cause clients to share a limit.
 
 - [x] Users — core implementation
 - [x] Categories — core implementation
-- [ ] Blogs
+- [x] Blogs — core implementation
 - [ ] Comments
 
 ### Security and Reliability
