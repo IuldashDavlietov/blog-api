@@ -4,11 +4,13 @@
   "description": "BlogAPI",
   "main": "dist/index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "tsx --test test/*.test.ts",
+    "test:integration": "tsx --test test/*.integration.ts",
     "build": "tsc",
     "start": " node --env-file=.env dist/index.js ",
     "dev": "tsx watch --env-file=.env src/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "admin:bootstrap": "node dist/bootstrap-admin.js"
   },
   "keywords": [],
   "author": "",

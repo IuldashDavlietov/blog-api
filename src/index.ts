@@ -1,16 +1,28 @@
 import { app } from "./app.js";
 import { env } from './shared/config/env.js';
 import { logger } from './shared/logger/logger.js';
-import { dbConnection } from "./shared/db/dbConnection.js";
+import { dbConnection, dbDisconnection } from "./shared/db/dbConnection.js";
+import { ensureUserIndexes } from './modules/users/user.repository.js';
+import { listen } from './shared/http/listen.js';
 
 async function bootstrap(): Promise<void> {
+    let stage = 'database connection';
     try {
-        await dbConnection()
-        app.listen(env.PORT, () => logger.info(`Running on: ${env.PORT}`))
-    } catch (err: unknown) {
-        logger.error(err, 'Error')
-        process.exit(1)
+        await dbConnection();
+        stage = 'Users index creation';
+        await ensureUserIndexes();
+        stage = 'HTTP listen';
+        await listen(app, { port: env.PORT });
+        logger.info({ port: env.PORT }, 'HTTP server listening');
+    } catch (error) {
+        logger.error({
+            stage,
+            errorType: error instanceof Error ? error.name : 'UnknownError',
+            port: env.PORT
+        }, 'Application startup failed');
+        process.exitCode = 1;
+        await dbDisconnection().catch(() => undefined);
     }
 }
 
-bootstrap();
+await bootstrap();

@@ -84,6 +84,15 @@ export function errorHandler(error: unknown,req: Request,res: Response,next: Nex
             });
             return;
         }
+        if ('type' in error && (error.type === 'charset.unsupported' || error.type === 'encoding.unsupported')) {
+            res.status(415).json({ success: false, message: 'Unsupported request body charset or encoding' });
+            return;
+        }
+        // Includes invalid compressed bodies and malformed request framing from the parser.
+        if ('status' in error && error.status === 400 && 'expose' in error && error.expose === true) {
+            res.status(400).json({ success: false, message: 'Invalid request' });
+            return;
+        }
     }
 
     // Unexpected internal errors

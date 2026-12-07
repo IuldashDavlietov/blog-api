@@ -2,10 +2,13 @@ import z from "zod";
 import { ROLES } from "./user.entity.js";
 import { listQuerySchema } from "../../shared/validation/list-query.schema.js";
 
+const MAX_PASSWORD_LENGTH = 128;
+const existingPasswordSchema = z.string().min(1).max(MAX_PASSWORD_LENGTH);
+
 // Validates user registration data.
 export const registerUserSchema = z.strictObject({
     username: z.string().trim().min(1),
-    password: z.string().max(128).regex(
+    password: z.string().max(MAX_PASSWORD_LENGTH).regex(
         /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&]).{8,}$/,
         "Password needs 8+ characters with upper case, lower case, number and one of @$!%*?&"),
     email: z.email(),
@@ -16,7 +19,7 @@ export const registerUserSchema = z.strictObject({
 // Validates user login credentials.
 export const loginUserSchema = registerUserSchema
     .pick({ username: true })
-    .extend({ password: z.string().min(1) });
+    .extend({ password: existingPasswordSchema });
 
 // Validates partial user profile updates.
 export const updateUserSchema = registerUserSchema
@@ -25,7 +28,7 @@ export const updateUserSchema = registerUserSchema
 
 // Validates password change requests.
 export const changePasswordSchema = z.strictObject({
-    currentPassword: z.string().min(1),
+    currentPassword: existingPasswordSchema,
     newPassword: registerUserSchema.shape.password
 });
 

@@ -93,30 +93,23 @@ export class UserService {
         }
 
         const state = user.getState();
-        const username = input.username?.trim() ?? state.username;
-        const email = input.email?.trim().toLowerCase() ?? state.email;
-        if (username !== state.username) {
-            const existingUser =
-                await this.userRepository.findByUserName(username);
-            if (existingUser) {
-                throw new ConflictError('Username is already taken');
-            }
-        }
-        if (email !== state.email) {
-            const existingUser =
-                await this.userRepository.findByEmail(email);
-            if (existingUser) {
-                throw new ConflictError('Email is already taken');
-            }
-        }
         user.changeProfile({
-            username,
-            email,
+            username: input.username ?? state.username,
+            email: input.email ?? state.email,
             firstName: input.firstName ?? state.firstName,
             lastName: input.lastName ?? state.lastName
         });
-        await this.userRepository.update(user);
-        return user.getState();
+        const updated = user.getState();
+        const changes = {
+            ...(input.username !== undefined && { username: updated.username }),
+            ...(input.email !== undefined && { email: updated.email }),
+            ...(input.firstName !== undefined && { firstName: updated.firstName }),
+            ...(input.lastName !== undefined && { lastName: updated.lastName })
+        };
+        if (Object.keys(changes).length === 0) {
+            return updated;
+        }
+        return (await this.userRepository.update(id, changes)).getState();
     };
 
     // Change password
@@ -125,14 +118,15 @@ export class UserService {
         if (!user) {
             throw new NotFoundError('User not found')
         }
-        const isPasswordValid = await this.passwordHasher.verify(user.getPasswordHash(), input.currentPassword);
+        const expectedHash = user.getPasswordHash();
+        const isPasswordValid = await this.passwordHasher.verify(expectedHash, input.currentPassword);
         if (!isPasswordValid) {
             throw new ForbiddenError('Invalid current password')
         }
         const newPasswordHash = await this.passwordHasher.hash(input.newPassword);
         user.changePasswordHash(newPasswordHash);
 
-        await this.userRepository.update(user)
+        await this.userRepository.changePassword(id, expectedHash, user.getPasswordHash());
     };
 
     // Create user by administrator
@@ -159,8 +153,7 @@ export class UserService {
         } else {
             user.revokeAdmin()
         }
-        await this.userRepository.update(user);
-        return user.getState();
+        return (await this.userRepository.update(id, { role: user.getState().role })).getState();
     };
 
     // Change account activity
@@ -174,7 +167,6 @@ export class UserService {
         } else {
             user.deactivate();
         }
-        await this.userRepository.update(user);
-        return user.getState();
+        return (await this.userRepository.update(id, { isActive: user.getState().isActive })).getState();
     };
 };

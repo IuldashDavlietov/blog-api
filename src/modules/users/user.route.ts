@@ -1,17 +1,18 @@
 import { Router } from "express";
 import type { UserController } from "./user.controller.js";
 import type { authenticate } from '../../middlewares/authentication.middleware.js';
-import { authorize, requireUserAccess, requireAdmin } from "../../middlewares/ authorization.middleware.js";
+import { authorize, requireUserAccess, requireAdmin } from "../../middlewares/authorization.middleware.js";
 import { validateObjectId } from '../../middlewares/validation.middleware.js';
 import { queryMiddleware } from "../../middlewares/query.middleware.js";
+import { rateLimitByIp } from "../../middlewares/rate-limit.middleware.js";
 import { userListQuerySchema } from "./user.validation.js";
 
 export function createUserRouter(controller: UserController, authMiddleware: ReturnType<typeof authenticate>) {
     const router = Router();
 
     // Public routes
-    router.post('/register', controller.register);
-    router.post('/login', controller.login);
+    router.post('/register', rateLimitByIp({ windowMs: 60 * 60_000, limit: 5 }), controller.register);
+    router.post('/login', rateLimitByIp({ windowMs: 15 * 60_000, limit: 10 }), controller.login);
 
     // All subsequent routes require authentication
     router.use(authMiddleware);

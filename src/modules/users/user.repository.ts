@@ -1,5 +1,7 @@
-import { NotFoundError } from "../../shared/error/app.errors.js";
+import { mongo } from "mongoose";
+import { ConflictError, NotFoundError } from "../../shared/error/app.errors.js";
 import { User } from "./user.entity.js";
+import type { UserProps } from "./user.entity.js";
 import UserModel from "./user.model.js";
 import type { UserData } from "./user.model.js";
 import type { QueryFilter } from "mongoose";
@@ -7,6 +9,27 @@ import type { UserListQuery } from "./user.validation.js";
 
 type UserPersistenceData = Omit<UserData, 'createdAt' | 'updatedAt'>;
 type UserDocument = InstanceType<typeof UserModel>;
+type UserChanges = Partial<Pick<UserProps, 'username' | 'email' | 'firstName' | 'lastName' | 'role' | 'isActive'>>;
+
+export async function ensureUserIndexes(): Promise<void> {
+    await UserModel.createIndexes();
+}
+
+function duplicateUserConflict(error: unknown): ConflictError | undefined {
+    if (!(error instanceof mongo.MongoServerError) || error.code !== 11000) {
+        return;
+    }
+    const keyPattern: unknown = error.keyPattern;
+    if (typeof keyPattern === 'object' && keyPattern !== null) {
+        if (Object.hasOwn(keyPattern, 'username')) {
+            return new ConflictError('Username is already taken');
+        }
+        if (Object.hasOwn(keyPattern, 'email')) {
+            return new ConflictError('Email is already taken');
+        }
+    }
+    return new ConflictError('Resource already exists');
+}
 
 // Represents the result of a paginated user query.
 export type UserListResult = {
@@ -20,7 +43,9 @@ export interface IUserRepository {
     findByUserName(username: string): Promise<User | null>;
     findAll(query: UserListQuery): Promise<UserListResult>;
     create(user: User): Promise<void>;
-    update(user: User): Promise<void>;
+    update(id: string, changes: UserChanges): Promise<User>;
+    changePassword(id: string, expectedHash: string, passwordHash: string): Promise<void>;
+    initializeAdministrator(user: User): Promise<boolean>;
     delete(id: string): Promise<void>;
 }
 
@@ -135,21 +160,66 @@ export class MongoUserRepository implements IUserRepository {
     }
     // Create user
     public async create(user: User): Promise<void> {
-        await UserModel.create({
-            _id: user.id,
-            ...this.toPersistence(user)
-        })
+        try {
+            await UserModel.create({ _id: user.id, ...this.toPersistence(user) });
+        } catch (error) {
+            throw duplicateUserConflict(error) ?? error;
+        }
     }
 
-    // Update user
-    public async update(user: User): Promise<void> {
+    public async update(id: string, changes: UserChanges): Promise<User> {
+        try {
+            const document = await UserModel.findByIdAndUpdate(
+                id,
+                { $set: changes },
+                { returnDocument: 'after', runValidators: true }
+            ).select('+passwordHash').exec();
+            if (!document) {
+                throw new NotFoundError('User not found');
+            }
+            return this.toEntity(document);
+        } catch (error) {
+            throw duplicateUserConflict(error) ?? error;
+        }
+    }
+
+    public async changePassword(id: string, expectedHash: string, passwordHash: string): Promise<void> {
         const result = await UserModel.updateOne(
-            { _id: user.id },
-            { $set: this.toPersistence(user) },
+            { _id: id, passwordHash: expectedHash },
+            { $set: { passwordHash } },
             { runValidators: true }
-        ).exec()
-        if (result.matchedCount === 0) {
+        ).exec();
+        if (result.matchedCount !== 0) {
+            return;
+        }
+        if (!await UserModel.exists({ _id: id })) {
             throw new NotFoundError('User not found');
+        }
+        throw new ConflictError('Password changed concurrently');
+    }
+
+    public async initializeAdministrator(user: User): Promise<boolean> {
+        // A fixed ID makes repeated and concurrent bootstrap commands share one insert target.
+        if (await UserModel.exists({ $or: [{ _id: user.id }, { role: 'Admin' }] })) {
+            return false;
+        }
+        try {
+            const now = new Date();
+            const result = await UserModel.updateOne(
+                { _id: user.id },
+                { $setOnInsert: { ...this.toPersistence(user), createdAt: now, updatedAt: now } },
+                { upsert: true, runValidators: true, timestamps: false }
+            ).exec();
+            return result.upsertedCount === 1;
+        } catch (error) {
+            const conflict = duplicateUserConflict(error);
+            if (!conflict) {
+                throw error;
+            }
+            if (await UserModel.exists({ _id: user.id })) {
+                return false;
+            }
+            throw conflict;
         }
     }
 

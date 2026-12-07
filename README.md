@@ -200,7 +200,10 @@ The implemented scenarios verify the complete request lifecycle, including middl
 
 Administrative workflows and additional edge cases remain to be tested.
 
-Automated unit and integration testing is planned for subsequent development stages.
+`pnpm test` runs the Users regression tests without MongoDB. For the MongoDB
+regression suite, set `USERS_TEST_MONGO_URI` to a disposable local instance,
+such as `mongodb://127.0.0.1:27017`, and run `pnpm test:integration`. The suite
+uses a randomly named database and drops that database when it finishes.
 
 ## 🤖 AI-Assisted Development
 
@@ -272,6 +275,7 @@ NODE_ENV=development
 PORT=8000
 MONGODB_URI=
 JWT_SECRET=
+CORS_ORIGINS=http://localhost:5173
 ```
 
 Generate a cryptographically random JWT secret:
@@ -282,6 +286,32 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 Environment variables and credentials must not be committed to version control.
 
+`CORS_ORIGINS` accepts a comma-separated list of HTTP(S) origins without paths or
+trailing slashes. It defaults to `http://localhost:5173`. Set it to an empty
+string to disable cross-origin browser access. Startup waits for the Users
+unique indexes on `username` and `email`. It fails if existing data or indexes
+prevent MongoDB from creating them.
+
+### First Administrator
+
+Run `pnpm build`, then supply the application environment and
+`BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`,
+`BOOTSTRAP_ADMIN_FIRST_NAME`, and `BOOTSTRAP_ADMIN_LAST_NAME` through your
+environment or secret manager. Run `pnpm admin:bootstrap` against the intended
+database before opening the API to traffic. The command creates one active
+administrator if the bootstrap account and any existing administrator are
+absent. Repeated and concurrent runs preserve the bootstrap account, including
+after a role or activity change. A username or email already used by an ordinary
+account causes a conflict. Remove the bootstrap credentials from the environment
+after use.
+
+### Authentication Rate Limits
+
+The public login and registration endpoints have independent per-IP limits.
+Login allows 10 requests per 15 minutes and registration allows 5 per hour.
+Limits are held in each process. Express uses the direct peer address with the
+default proxy settings, so a reverse proxy can cause clients to share a limit.
+
 ### Available Scripts
 
 | Command | Description |
@@ -290,6 +320,9 @@ Environment variables and credentials must not be committed to version control.
 | `pnpm build` | Compile TypeScript |
 | `pnpm start` | Start the compiled application |
 | `pnpm typecheck` | Verify TypeScript types |
+| `pnpm test` | Run regression tests without MongoDB |
+| `pnpm test:integration` | Run Users regression tests with disposable local MongoDB |
+| `pnpm admin:bootstrap` | Initialize the first administrator after building |
 
 ## 🗺️ Development Roadmap
 
@@ -316,10 +349,10 @@ Environment variables and credentials must not be committed to version control.
 - [x] Role-Based Access Control
 - [x] Resource ownership
 - [x] Password hashing
-- [ ] Administrator initialization
-- [ ] Concurrent update protection
+- [x] Administrator initialization
+- [x] Concurrent Users update protection
 - [ ] User deletion and related data policy
-- [ ] Authentication rate limiting
+- [x] Per-process login and registration rate limiting
 - [ ] Refresh token management
 
 ### Quality Assurance and Deployment
