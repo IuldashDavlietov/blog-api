@@ -3,6 +3,7 @@ import { env } from './shared/config/env.js';
 import { logger } from './shared/logger/logger.js';
 import { dbConnection, dbDisconnection } from "./shared/db/dbConnection.js";
 import { ensureUserIndexes } from './modules/users/user.repository.js';
+import { ensureCategoryIndexes } from './modules/categories/category.repository.js';
 import { listen } from './shared/http/listen.js';
 
 async function bootstrap(): Promise<void> {
@@ -11,6 +12,8 @@ async function bootstrap(): Promise<void> {
         await dbConnection();
         stage = 'Users index creation';
         await ensureUserIndexes();
+        stage = 'Categories index creation';
+        await ensureCategoryIndexes();
         stage = 'HTTP listen';
         await listen(app, { port: env.PORT });
         logger.info({ port: env.PORT }, 'HTTP server listening');

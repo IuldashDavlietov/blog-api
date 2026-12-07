@@ -172,6 +172,35 @@ These mechanisms represent a foundational security layer, not a comprehensive pr
 | PATCH | `/users/:id/role` | Admin |
 | PATCH | `/users/:id/activity` | Admin |
 
+### Categories
+
+| Method | Endpoint | Access | Success |
+| ------ | -------- | ------ | ------- |
+| GET | `/categories` | User / Admin | `200` with pagination |
+| GET | `/categories/:id` | User / Admin | `200` |
+| POST | `/categories` | Admin | `201` |
+| PATCH | `/categories/:id` | Admin | `200` |
+| DELETE | `/categories/:id` | Admin | `204` |
+
+POST and PATCH accept `{ "name": "Technology" }`. Names are trimmed, normalized
+to Unicode NFC, and limited to 1–100 characters. Responses preserve display
+case. A case-insensitive unique index enforces name uniqueness and conflicts
+return `409`. Categories expose `id`, `name`, `createdAt`, and `updatedAt`.
+
+The list accepts `page` (default `1`), `limit` (default `20`, maximum `100`),
+`search` (case-insensitive literal substring), `sortBy` (`name`, `createdAt`, or
+`updatedAt`, default `createdAt`), and `order` (`asc` or `desc`, default `asc`).
+It returns `{ success, data, pagination: { page, limit, total, totalPages } }`.
+
+#### Required Blogs integration (Task 04)
+
+Blogs must validate category references through the Categories existence
+contract. Task 04 must also reject deletion of any category referenced by a Blog
+with `409 Conflict` and coordinate reference writes with category deletion so
+concurrent operations cannot leave dangling references. The current category
+delete removes the document directly. The cross-module guarantee begins when
+the Blogs integration implements and tests that policy.
+
 ## 🧪 Testing
 
 Manual integration testing is performed using the REST Client extension for Visual Studio Code.
@@ -200,7 +229,7 @@ The implemented scenarios verify the complete request lifecycle, including middl
 
 Administrative workflows and additional edge cases remain to be tested.
 
-`pnpm test` runs the Users regression tests without MongoDB. For the MongoDB
+`pnpm test` runs regression tests without MongoDB. For the MongoDB
 regression suite, set `USERS_TEST_MONGO_URI` to a disposable local instance,
 such as `mongodb://127.0.0.1:27017`, and run `pnpm test:integration`. The suite
 uses a randomly named database and drops that database when it finishes.
@@ -289,7 +318,8 @@ Environment variables and credentials must not be committed to version control.
 `CORS_ORIGINS` accepts a comma-separated list of HTTP(S) origins without paths or
 trailing slashes. It defaults to `http://localhost:5173`. Set it to an empty
 string to disable cross-origin browser access. Startup waits for the Users
-unique indexes on `username` and `email`. It fails if existing data or indexes
+unique indexes on `username` and `email` and the Categories unique name index.
+It fails if existing data or indexes
 prevent MongoDB from creating them.
 
 ### First Administrator
@@ -321,7 +351,7 @@ default proxy settings, so a reverse proxy can cause clients to share a limit.
 | `pnpm start` | Start the compiled application |
 | `pnpm typecheck` | Verify TypeScript types |
 | `pnpm test` | Run regression tests without MongoDB |
-| `pnpm test:integration` | Run Users regression tests with disposable local MongoDB |
+| `pnpm test:integration` | Run Users and Categories regression tests with disposable local MongoDB |
 | `pnpm admin:bootstrap` | Initialize the first administrator after building |
 
 ## 🗺️ Development Roadmap
@@ -339,7 +369,7 @@ default proxy settings, so a reverse proxy can cause clients to share a limit.
 ### Functional Modules
 
 - [x] Users — core implementation
-- [ ] Categories
+- [x] Categories — core implementation
 - [ ] Blogs
 - [ ] Comments
 
