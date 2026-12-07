@@ -5,6 +5,7 @@ import type { TokenService } from "../../shared/security/token.js";
 import { User, isRole } from "./user.entity.js";
 import type { Role } from "./user.entity.js";
 import { AuthenticationError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../shared/error/app.errors.js";
+import type { UserListQuery } from "./user.validation.js";
 export class UserService {
     constructor(
         private readonly userRepository: IUserRepository,
@@ -69,10 +70,18 @@ export class UserService {
         return user.getState()
     };
 
-    // Get all users
-    public async getAll(): Promise<ReturnType<User['getState']>[]> {
-        const users = await this.userRepository.findAll();
-        return users.map(user => user.getState());
+    // Retrieves a paginated list of users.
+    public async getAll(query: UserListQuery) {
+        const { items, total } = await this.userRepository.findAll(query);
+        return {
+            items,
+            pagination: {
+                page: query.page,
+                limit: query.limit,
+                total,
+                totalPages: Math.ceil(total / query.limit)
+            }
+        };
     }
 
     // Update User

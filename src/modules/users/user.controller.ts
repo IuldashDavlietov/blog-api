@@ -1,6 +1,8 @@
 import type { UserService } from "./user.service.js";
 import type { Request, Response } from "express";
 import { loginUserSchema, registerUserSchema, updateUserSchema, changePasswordSchema, changeRoleSchema, changeActivitySchema } from "./user.validation.js";
+import type { QueryLocals } from "../../middlewares/query.middleware.js";
+import type { UserListQuery } from "./user.validation.js";
 
 export class UserController {
     constructor(
@@ -37,14 +39,19 @@ export class UserController {
         });
     };
 
-    // Get all users
-    public getAll = async (req: Request, res: Response): Promise<void> => {
-        const users = await this.userService.getAll();
-        res.status(200).json({
-            success: true,
-            data: users
-        });
-    };
+  // Handles paginated user collection requests.
+public getAll = async (req: Request,res: Response<unknown, QueryLocals<UserListQuery>>): Promise<void> => {
+    const query = res.locals.query;
+    if (!query) {
+        throw new Error('Query middleware is not configured');
+    }
+    const result = await this.userService.getAll(query);
+    res.status(200).json({
+        success: true,
+        data: result.items,
+        pagination: result.pagination
+    });
+};
 
     // Update user profile
     public updateProfile = async (req: Request<{ id: string }>, res: Response): Promise<void> => {

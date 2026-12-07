@@ -2,7 +2,9 @@ import { Router } from "express";
 import type { UserController } from "./user.controller.js";
 import type { authenticate } from '../../middlewares/authentication.middleware.js';
 import { authorize, requireUserAccess, requireAdmin } from "../../middlewares/ authorization.middleware.js";
-import { validateObjectId } from '../../middlewares/validation.middleware.js'
+import { validateObjectId } from '../../middlewares/validation.middleware.js';
+import { queryMiddleware } from "../../middlewares/query.middleware.js";
+import { userListQuerySchema } from "./user.validation.js";
 
 export function createUserRouter(controller: UserController, authMiddleware: ReturnType<typeof authenticate>) {
     const router = Router();
@@ -18,7 +20,7 @@ export function createUserRouter(controller: UserController, authMiddleware: Ret
     router.param('id', validateObjectId);
 
     // Read operations
-    router.get('/', authorize('read:users'), requireAdmin, controller.getAll);
+    router.get('/', authorize('read:users'), requireAdmin, queryMiddleware(userListQuerySchema), controller.getAll);
     router.get('/:id', authorize('read:users'), requireUserAccess(true), controller.getById);
 
     // Account management
