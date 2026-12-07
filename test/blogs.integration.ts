@@ -7,6 +7,7 @@ import { createBlogModule } from '../src/modules/blogs/blog.composition.js';
 import type { BlogActor } from '../src/modules/blogs/blog.entity.js';
 import BlogModel from '../src/modules/blogs/blog.model.js';
 import { ensureBlogIndexes, MongoBlogRepository } from '../src/modules/blogs/blog.repository.js';
+import { ensureCommentIndexes, MongoCommentRepository } from '../src/modules/comments/comment.repository.js';
 import CategoryModel from '../src/modules/categories/category.model.js';
 import { ensureCategoryIndexes, MongoCategoryRepository } from '../src/modules/categories/category.repository.js';
 import { authenticate } from '../src/middlewares/authentication.middleware.js';
@@ -24,7 +25,7 @@ const secret = randomBytes(32).toString('hex');
 const tokens = new JwtTokenService(secret);
 const id = () => new mongoose.Types.ObjectId().toHexString();
 const users = new MongoUserRepository();
-const blogs = new MongoBlogRepository();
+const blogs = new MongoBlogRepository(new MongoCommentRepository());
 const categories = new MongoCategoryRepository(blogs);
 const { blogLookup } = createBlogModule(id, authenticate(tokens, users), blogs, categories);
 
@@ -44,6 +45,7 @@ before(async () => {
     await ensureUserIndexes();
     await ensureCategoryIndexes();
     await ensureBlogIndexes();
+    await ensureCommentIndexes();
     for (const [index, actor] of [owner, other, admin].entries()) {
         await users.create(new User({ ...actor, username: 'test-' + index, email: 'test-' + index + '@example.com',
             passwordHash: 'unused-fixture-hash', firstName: 'Test', lastName: 'User', isActive: true }));

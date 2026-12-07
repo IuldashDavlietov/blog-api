@@ -6,6 +6,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import { promisify } from 'node:util';
 import mongoose from 'mongoose';
 import { ensureBlogIndexes, MongoBlogRepository } from '../src/modules/blogs/blog.repository.js';
+import { MongoCommentRepository } from '../src/modules/comments/comment.repository.js';
 import { createCategoryModule } from '../src/modules/categories/category.composition.js';
 import CategoryModel from '../src/modules/categories/category.model.js';
 import { ensureCategoryIndexes } from '../src/modules/categories/category.repository.js';
@@ -24,7 +25,9 @@ const secret = randomBytes(32).toString('hex');
 const tokens = new JwtTokenService(secret);
 const generateId = () => new mongoose.Types.ObjectId().toHexString();
 const users = new MongoUserRepository();
-const { categoryLookup } = createCategoryModule(generateId, authenticate(tokens, users), new MongoBlogRepository());
+const { categoryLookup } = createCategoryModule(
+    generateId, authenticate(tokens, users), new MongoBlogRepository(new MongoCommentRepository())
+);
 
 let server: Server;
 let baseUrl: string;

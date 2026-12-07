@@ -1,3 +1,4 @@
+import type { ClientSession } from 'mongoose';
 import { ForbiddenError, NotFoundError } from '../../shared/error/app.errors.js';
 import type { CategoryWriteGuard } from '../categories/category.repository.js';
 import { Blog } from './blog.entity.js';
@@ -9,7 +10,11 @@ export interface BlogVisibility {
     existsVisible(id: string, actor: BlogActor): Promise<boolean>;
 }
 
-export class BlogService implements BlogVisibility {
+export interface BlogCommentGuard {
+    withVisibleBlog<T>(id: string, actor: BlogActor, operation: (session: ClientSession) => Promise<T>): Promise<T>;
+}
+
+export class BlogService implements BlogVisibility, BlogCommentGuard {
     constructor(
         private readonly repository: IBlogRepository,
         private readonly categoryGuard: CategoryWriteGuard,
@@ -32,6 +37,10 @@ export class BlogService implements BlogVisibility {
 
     public existsVisible(id: string, actor: BlogActor): Promise<boolean> {
         return this.repository.existsVisible(id, this.scopeToActor(actor));
+    }
+
+    public withVisibleBlog<T>(id: string, actor: BlogActor, operation: (session: ClientSession) => Promise<T>): Promise<T> {
+        return this.repository.withVisibleBlog(id, this.scopeToActor(actor), operation);
     }
 
     public async getById(id: string, actor: BlogActor) {
@@ -69,9 +78,6 @@ export class BlogService implements BlogVisibility {
 
     public async delete(id: string, actor: BlogActor): Promise<void> {
         await this.requireWriteAccess(id, actor);
-        const deleted = await this.repository.delete(id, this.scopeToActor(actor));
-        if (!deleted) {
-            throw new NotFoundError('Blog not found');
-        }
+        await this.repository.delete(id, this.scopeToActor(actor));
     }
 }

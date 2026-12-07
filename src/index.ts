@@ -5,6 +5,7 @@ import { assertTransactionTopology, dbConnection, dbDisconnection } from "./shar
 import { ensureUserIndexes } from './modules/users/user.repository.js';
 import { ensureCategoryIndexes } from './modules/categories/category.repository.js';
 import { ensureBlogIndexes } from './modules/blogs/blog.repository.js';
+import { ensureCommentIndexes } from './modules/comments/comment.repository.js';
 import { listen } from './shared/http/listen.js';
 
 async function bootstrap(): Promise<void> {
@@ -19,6 +20,8 @@ async function bootstrap(): Promise<void> {
         await ensureCategoryIndexes();
         stage = 'Blogs index creation';
         await ensureBlogIndexes();
+        stage = 'Comments index creation';
+        await ensureCommentIndexes();
         stage = 'HTTP listen';
         await listen(app, { port: env.PORT });
         logger.info({ port: env.PORT }, 'HTTP server listening');

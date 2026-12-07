@@ -9,7 +9,8 @@ const blogSchema = new mongoose.Schema({
     image: { type: String, maxlength: BLOG_IMAGE_MAX },
     isPublish: { type: Boolean, required: true, default: false },
     likes: { type: Number, required: true, default: 0, min: 0 },
-    countOfVisitors: { type: Number, required: true, default: 0, min: 0 }
+    countOfVisitors: { type: Number, required: true, default: 0, min: 0 },
+    referenceVersion: { type: Number, select: false }
 }, { collection: 'blogs', timestamps: true, autoIndex: false });
 
 blogSchema.index({ categoryId: 1, createdAt: 1, _id: 1 });

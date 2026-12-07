@@ -1,5 +1,6 @@
-import type { ClientSession, QueryFilter } from 'mongoose';
-import { NotFoundError } from '../../shared/error/app.errors.js';
+import mongoose, { Types } from 'mongoose';
+import type { ClientSession, PipelineStage, QueryFilter } from 'mongoose';
+import { ConflictError, NotFoundError } from '../../shared/error/app.errors.js';
 import type { BlogCategoryReferences } from '../categories/category.repository.js';
 import type { Blog, BlogChanges, BlogState } from './blog.entity.js';
 import BlogModel from './blog.model.js';
@@ -10,13 +11,34 @@ type BlogDocument = InstanceType<typeof BlogModel>;
 
 export type BlogView = BlogState & { createdAt: Date; updatedAt: Date };
 
+export interface CommentBlogReferences {
+    hasBlogReference(id: string, session: ClientSession): Promise<boolean>;
+}
+
+function visibility(viewerId: string | undefined): QueryFilter<BlogData> {
+    return viewerId === undefined ? {} : { $or: [{ isPublish: true }, { userId: new Types.ObjectId(viewerId) }] };
+}
+
+export function lookupVisibleBlog(viewerId: string | undefined): PipelineStage.Lookup {
+    return {
+        $lookup: {
+            from: BlogModel.collection.name,
+            localField: 'blogId',
+            foreignField: '_id',
+            pipeline: [{ $match: visibility(viewerId) }, { $project: { _id: 1 } }],
+            as: 'visibleBlog'
+        }
+    };
+}
+
 export interface IBlogRepository {
     findVisibleById(id: string, viewerId: string | undefined): Promise<BlogView | null>;
     existsVisible(id: string, viewerId: string | undefined): Promise<boolean>;
     findAll(query: BlogListQuery, viewerId: string | undefined): Promise<{ items: BlogView[]; total: number }>;
     create(blog: Blog, session: ClientSession): Promise<BlogView>;
     update(id: string, ownerId: string | undefined, changes: BlogChanges, session?: ClientSession): Promise<BlogView>;
-    delete(id: string, ownerId: string | undefined): Promise<boolean>;
+    withVisibleBlog<T>(id: string, viewerId: string | undefined, operation: (session: ClientSession) => Promise<T>): Promise<T>;
+    delete(id: string, ownerId: string | undefined): Promise<void>;
 }
 
 export async function ensureBlogIndexes(): Promise<void> {
@@ -24,6 +46,8 @@ export async function ensureBlogIndexes(): Promise<void> {
 }
 
 export class MongoBlogRepository implements IBlogRepository, BlogCategoryReferences {
+    constructor(private readonly commentReferences: CommentBlogReferences) {}
+
     private toView(document: BlogDocument): BlogView {
         return {
             id: document._id.toString(),
@@ -40,25 +64,21 @@ export class MongoBlogRepository implements IBlogRepository, BlogCategoryReferen
         };
     }
 
-    private visibility(viewerId: string | undefined): QueryFilter<BlogData> {
-        return viewerId === undefined ? {} : { $or: [{ isPublish: true }, { userId: viewerId }] };
-    }
-
     private writeFilter(id: string, ownerId: string | undefined): QueryFilter<BlogData> {
         return ownerId === undefined ? { _id: id } : { _id: id, userId: ownerId };
     }
 
     public async findVisibleById(id: string, viewerId: string | undefined): Promise<BlogView | null> {
-        const document = await BlogModel.findOne({ _id: id, ...this.visibility(viewerId) }).exec();
+        const document = await BlogModel.findOne({ _id: id, ...visibility(viewerId) }).exec();
         return document ? this.toView(document) : null;
     }
 
     public async existsVisible(id: string, viewerId: string | undefined): Promise<boolean> {
-        return (await BlogModel.exists({ _id: id, ...this.visibility(viewerId) })) !== null;
+        return (await BlogModel.exists({ _id: id, ...visibility(viewerId) })) !== null;
     }
 
     public async findAll(query: BlogListQuery, viewerId: string | undefined) {
-        const filter: QueryFilter<BlogData> = this.visibility(viewerId);
+        const filter: QueryFilter<BlogData> = visibility(viewerId);
         if (query.categoryId !== undefined) {
             filter.categoryId = query.categoryId;
         }
@@ -94,9 +114,15 @@ export class MongoBlogRepository implements IBlogRepository, BlogCategoryReferen
             $set: { ...fields, ...(typeof image === 'string' ? { image } : {}) },
             ...(image === null ? { $unset: { image: 1 } } : {})
         };
+        // Comment reads use majority-committed snapshots, so acknowledge publication there too.
         const document = await BlogModel.findOneAndUpdate(
             this.writeFilter(id, ownerId), update,
-            { returnDocument: 'after', runValidators: true, ...(session ? { session } : {}) }
+            {
+                returnDocument: 'after',
+                runValidators: true,
+                ...(session ? { session } : {}),
+                ...(!session && changes.isPublish !== undefined ? { writeConcern: { w: 'majority' as const } } : {})
+            }
         ).exec();
         if (!document) {
             throw new NotFoundError('Blog not found');
@@ -104,9 +130,31 @@ export class MongoBlogRepository implements IBlogRepository, BlogCategoryReferen
         return this.toView(document);
     }
 
-    public async delete(id: string, ownerId: string | undefined): Promise<boolean> {
-        const result = await BlogModel.deleteOne(this.writeFilter(id, ownerId)).exec();
-        return result.deletedCount === 1;
+    private withBlogWriteGuard<T>(filter: QueryFilter<BlogData>, operation: (session: ClientSession) => Promise<T>): Promise<T> {
+        return mongoose.connection.transaction(async session => {
+            // Write the same document that deletion and publication updates modify.
+            const result = await BlogModel.updateOne(
+                filter, { $inc: { referenceVersion: 1 } }, { session, timestamps: false }
+            ).exec();
+            if (result.matchedCount === 0) {
+                throw new NotFoundError('Blog not found');
+            }
+            return operation(session);
+        }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, readPreference: 'primary' });
+    }
+
+    public withVisibleBlog<T>(id: string, viewerId: string | undefined, operation: (session: ClientSession) => Promise<T>): Promise<T> {
+        return this.withBlogWriteGuard({ _id: id, ...visibility(viewerId) }, operation);
+    }
+
+    public async delete(id: string, ownerId: string | undefined): Promise<void> {
+        const filter = this.writeFilter(id, ownerId);
+        await this.withBlogWriteGuard(filter, async session => {
+            if (await this.commentReferences.hasBlogReference(id, session)) {
+                throw new ConflictError('Blog is referenced by a comment');
+            }
+            await BlogModel.deleteOne(filter, { session }).exec();
+        });
     }
 
     public async hasCategoryReference(id: string, session: ClientSession): Promise<boolean> {

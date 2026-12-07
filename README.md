@@ -242,11 +242,59 @@ commits. The guard does not change timestamps or appear in category responses.
 This guarantee applies to writes through the application; direct maintenance
 writes must preserve the same invariant.
 
-#### Required Comments integration (Task 05)
+### Comments
 
-Blogs exposes an existence-and-visibility lookup for Comments. Comment writes
-must also coordinate with Blog deletion and respect existing Comment references,
-including under concurrency. User deletion requires a separate integrity policy.
+| Method | Endpoint | Access | Success |
+| ------ | -------- | ------ | ------- |
+| GET | `/comments` | Authenticated User / Admin | `200` with pagination |
+| GET | `/comments/:id` | Authenticated User / Admin | `200` |
+| POST | `/comments` | Authenticated User / Admin | `201` |
+| PATCH | `/comments/:id` | Comment author / Admin | `200` |
+| DELETE | `/comments/:id` | Comment author / Admin | `204` |
+
+Users can read and comment on published blogs and their own drafts. Users can
+edit or delete their own comments while they can still see the parent blog.
+Admins can read and moderate comments on every blog, including drafts. An
+inaccessible comment or parent is treated as missing (`404`). Editing or
+deleting another author's comment on an accessible blog returns `403`.
+
+POST accepts `blogId` (a 24-character ObjectId string) and `comment`.
+PATCH accepts only `comment`. The text is trimmed, normalized to Unicode NFC,
+and limited to 1–2,000 characters after normalization. The API takes `userId`
+from the authenticated account. Responses include `id`, `userId`, `blogId`,
+`comment`, `createdAt`, and `updatedAt`. IDs are strings in HTTP responses.
+
+The list accepts `blogId`, literal case-insensitive substring `search`
+(1–100 characters), `page` (1–10,000, default `1`), `limit` (1–100, default `20`),
+`sortBy` (`createdAt` or `updatedAt`, default `createdAt`), and `order` (`asc`
+or `desc`, default `asc`). It uses the Users pagination envelope and an ID
+tie-breaker. A snapshot aggregation applies the Blogs visibility rule before
+pagination and counting, so a hidden parent produces an empty filtered list.
+
+#### Comment integrity and concurrent publication changes
+
+Creating, editing, and deleting a comment writes a private guard field on its
+parent Blog and applies the comment mutation in the same transaction. The
+guard checks Blog visibility in its write predicate, and edits and deletions
+also match the comment's immutable parent and the acting author's ID for
+regular users. Only the comment text is updated. The guard leaves the Blog's
+timestamps and response fields unchanged.
+
+Publication updates write the same Blog document and use majority write concern.
+If an unpublish wins, the driver retries any conflicting transaction and the
+visibility check rejects a now-inaccessible comment write. If the comment write
+wins, it commits under the earlier visibility state and becomes hidden from
+non-owners of the Blog when the Blog is unpublished. The Blog author and
+Admins retain visibility.
+
+Blog deletion uses the same guard, keeps the ownership predicate, and checks
+the Comments reference index in that transaction. It returns `409` while any
+comment references the blog. If deletion wins a race against creation, the
+create returns `404`. The driver retries transient transaction errors and
+uncertain commits. All instances serving Blog deletions must use the guarded
+path before Comments writes are enabled. Direct maintenance writes must
+preserve these invariants. User deletion remains disabled pending a separate
+cross-module integrity policy.
 
 ## 🧪 Testing
 
@@ -334,7 +382,9 @@ AI-generated code is treated as an implementation contribution rather than an au
 
 - Node.js
 - pnpm
-- MongoDB replica set or sharded cluster with transaction support
+- MongoDB 5.0+ replica set, or a sharded cluster supporting transactions and
+  snapshot `$lookup` for the deployed collection topology. Integration tests
+  run on MongoDB 8.0.
 
 ### Installation
 
@@ -368,8 +418,8 @@ Environment variables and credentials must not be committed to version control.
 trailing slashes. It defaults to `http://localhost:5173`. Set it to an empty
 string to disable cross-origin browser access. Startup waits for the Users
 unique indexes on `username` and `email`, the Categories unique name index, and
-the Blogs reference and filtering indexes. It fails if existing data or indexes
-prevent MongoDB from creating them.
+the Blogs and Comments reference and filtering indexes. It fails if existing
+data or indexes prevent MongoDB from creating them.
 
 ### First Administrator
 
@@ -400,7 +450,7 @@ default proxy settings, so a reverse proxy can cause clients to share a limit.
 | `pnpm start` | Start the compiled application |
 | `pnpm typecheck` | Verify TypeScript types |
 | `pnpm test` | Run regression tests without MongoDB |
-| `pnpm test:integration` | Run Users, Categories and Blogs tests on a disposable MongoDB replica set |
+| `pnpm test:integration` | Run integration tests on a disposable MongoDB replica set |
 | `pnpm admin:bootstrap` | Initialize the first administrator after building |
 
 ## 🗺️ Development Roadmap
@@ -420,7 +470,7 @@ default proxy settings, so a reverse proxy can cause clients to share a limit.
 - [x] Users — core implementation
 - [x] Categories — core implementation
 - [x] Blogs — core implementation
-- [ ] Comments
+- [x] Comments — core implementation
 
 ### Security and Reliability
 
