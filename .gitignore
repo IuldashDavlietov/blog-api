@@ -76,12 +76,11 @@ web_modules/
 # Yarn Integrity file
 .yarn-integrity
 
-# dotenv environment variable files
-.env
-.env.development.local
-.env.test.local
-.env.production.local
-.env.local
+# dotenv files, including named deployment and bootstrap files
+*.env
+*.env.*
+.env-*
+!.env.example
 
 # parcel-bundler cache (https://parceljs.org/)
 .cache
@@ -144,10 +143,6 @@ dist
 # REST Client test files
 *.rest
 *.http
-
-# Additional environment files
-.env.*
-!.env.example
 
 # macOS
 .DS_Store

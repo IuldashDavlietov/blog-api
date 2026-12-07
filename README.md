@@ -4,7 +4,7 @@ A RESTful Blog API built with TypeScript, Express.js and MongoDB as part of a ba
 
 The project focuses not only on implementing a functional REST API but also on exploring backend architecture, domain modeling, dependency management, application security, and AI-assisted software engineering.
 
-**Project status:** In active development.
+**Project status:** Release candidate for human review. Render deployment is pending.
 
 ## 🎯 Educational Objectives
 
@@ -338,7 +338,9 @@ The implemented scenarios verify the complete request lifecycle, including middl
 - [x] Login rejection with the old password
 - [x] Successful login with the new password
 
-Administrative workflows and additional edge cases remain to be tested.
+The release smoke test covers the administrative workflows and all 25 functional
+operations against a disposable MongoDB replica set. See the [release audit](docs/release-audit.md)
+for verified coverage and limits.
 
 `pnpm test` runs regression tests without MongoDB. For the MongoDB
 regression suite, set `USERS_TEST_MONGO_URI` to a disposable local MongoDB
@@ -373,13 +375,11 @@ The objective of this stage was to establish an understandable architectural fou
 
 ### Stage 2 — AI Agent-Assisted Implementation
 
-The remaining functional modules will be implemented with the assistance of OpenAI Codex, using the existing Users module as an architectural reference.
+The developer defined requirements, module boundaries, business rules and acceptance criteria. The jointly developed Users module served as the architectural reference.
 
-The developer will define technical requirements, module boundaries, business rules and acceptance criteria.
+OpenAI Codex contributed Users stabilization, the Categories, Blogs and Comments modules, OpenAPI documentation, automated tests and release preparation.
 
-Codex will assist with implementation, automated testing and documentation.
-
-Generated code will be subject to human review and functional verification.
+Tasks 02 through 06 are in `main`. Release readiness is prepared for human review and acceptance. Automated verification supports that decision. Deployment remains a separate developer action.
 
 The educational objective of this stage is to develop practical skills in:
 
@@ -396,66 +396,114 @@ AI-generated code is treated as an implementation contribution rather than an au
 
 ### Requirements
 
-- Node.js
-- pnpm
+- Node.js 24 LTS. The pinned and verified release runtime is `24.22.3`.
+- pnpm `12.25.1` via the `packageManager` pin. Node.js 24 includes Corepack.
 - MongoDB 5.0+ replica set, or a sharded cluster supporting transactions and
   snapshot `$lookup` for the deployed collection topology. Integration tests
-  run on MongoDB 8.0.
+  run on MongoDB 8.0. Standalone MongoDB is rejected at startup.
 
-### Installation
-
-Clone the repository and install dependencies:
+### Install and run locally
 
 ```bash
-pnpm install
+corepack enable
+pnpm install --frozen-lockfile
+cp .env.example .env
 ```
 
-### Environment Configuration
+Fill in `JWT_SECRET` and point `MONGODB_URI` to your local replica set, then run
+`pnpm dev`. For a compiled local run, use `pnpm build` followed by
+`node --env-file=.env dist/index.js`. `pnpm start` reads the process environment
+and can run without a dotenv file.
 
-Create a `.env` file using `.env.example` as a reference.
+Generate a distinct signing secret per deployment. For example, run
+`node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`
+in a private terminal and copy the output directly to the intended secret store.
 
-```env
-NODE_ENV=development
-PORT=8000
-MONGODB_URI=
-JWT_SECRET=
-CORS_ORIGINS=http://localhost:5173
-```
+| Setting | Purpose |
+| --- | --- |
+| `NODE_ENV` | `development` locally or `production` on Render |
+| `PORT` | HTTP listener port, defaults to `8000`; Render supplies it |
+| `MONGODB_URI` | Replica-set connection string including the application database name |
+| `JWT_SECRET` | 64 hexadecimal characters generated from 32 random bytes |
+| `CORS_ORIGINS` | Comma-separated canonical HTTP(S) origins without trailing slashes. Empty permits same-origin use only |
 
-Generate a cryptographically random JWT secret:
+The process binds to `0.0.0.0` and creates the required indexes before opening the
+HTTP listener. On `SIGTERM` or `SIGINT`, it closes the listener, drains active
+requests and disconnects MongoDB, with a 25-second shutdown deadline.
+`/health` checks HTTP liveness after startup. It does not probe MongoDB.
+
+### First administrator
+
+On Render Free, plan to bootstrap from your local machine because shell access
+and one-off jobs are unavailable. First verify the Atlas project and database
+name, allow only your local network address for this step, and use an Atlas
+database user authorized for that database. Run `pnpm build` from the reviewed
+checkout. Then run the following in a private Bash terminal. The prompts keep
+credentials out of shell history, and the subshell limits their lifetime.
 
 ```bash
-node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+(
+  set -e
+  export NODE_ENV=production
+  read -rsp 'Target Atlas URI including application database: ' MONGODB_URI; printf '\n'
+  read -rp 'Administrator username: ' BOOTSTRAP_ADMIN_USERNAME
+  read -rp 'Administrator email: ' BOOTSTRAP_ADMIN_EMAIL
+  read -rp 'First name: ' BOOTSTRAP_ADMIN_FIRST_NAME
+  read -rp 'Last name: ' BOOTSTRAP_ADMIN_LAST_NAME
+  read -rsp 'Administrator password: ' BOOTSTRAP_ADMIN_PASSWORD; printf '\n'
+  JWT_SECRET=$(node -p "require('node:crypto').randomBytes(32).toString('hex')")
+  export MONGODB_URI JWT_SECRET BOOTSTRAP_ADMIN_USERNAME BOOTSTRAP_ADMIN_EMAIL
+  export BOOTSTRAP_ADMIN_FIRST_NAME BOOTSTRAP_ADMIN_LAST_NAME BOOTSTRAP_ADMIN_PASSWORD
+  pnpm admin:bootstrap
+)
 ```
 
-Environment variables and credentials must not be committed to version control.
+The CLI-only signing secret satisfies configuration validation. Keep the
+deployment's real signing secret in Render. Bootstrap creates one active
+administrator when the dedicated bootstrap account and any existing administrator
+are absent. A rerun skips an existing administrator or bootstrap record, even
+if the latter was demoted or deactivated. A conflicting ordinary account
+causes the command to fail. Remove temporary local Atlas network access and
+retain the administrator credentials only in your password manager.
 
-`CORS_ORIGINS` accepts a comma-separated list of HTTP(S) origins without paths or
-trailing slashes. It defaults to `http://localhost:5173`. Set it to an empty
-string to disable cross-origin browser access. Startup waits for the Users
-unique indexes on `username` and `email`, the Categories unique name index, and
-the Blogs and Comments reference and filtering indexes. It fails if existing
-data or indexes prevent MongoDB from creating them.
+### Render configuration
 
-### First Administrator
+After human acceptance, create a **Web Service** manually. The following
+configuration is for a low-volume educational deployment.
 
-Run `pnpm build`, then supply the application environment and
-`BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`,
-`BOOTSTRAP_ADMIN_FIRST_NAME`, and `BOOTSTRAP_ADMIN_LAST_NAME` through your
-environment or secret manager. Run `pnpm admin:bootstrap` against the intended
-database before opening the API to traffic. The command creates one active
-administrator if the bootstrap account and any existing administrator are
-absent. Repeated and concurrent runs preserve the bootstrap account, including
-after a role or activity change. A username or email already used by an ordinary
-account causes a conflict. Remove the bootstrap credentials from the environment
-after use.
+| Render field | Value |
+| --- | --- |
+| Git branch / root directory | `main` after acceptance / repository root (leave root directory blank) |
+| Runtime / instance type | Node / Free |
+| Build command | `corepack pnpm install --frozen-lockfile --prod=false && corepack pnpm build` |
+| Start command | `node dist/index.js` |
+| Health check path | `/health` |
+| Auto-Deploy | Off until the developer explicitly deploys the reviewed revision |
+| Environment | `NODE_VERSION=24.22.3`, `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `CORS_ORIGINS` |
 
-### Authentication Rate Limits
+Set an empty `CORS_ORIGINS` for Swagger-only use, or enter the intended frontend
+origins. Use Render's injected `PORT`. Keep bootstrap credentials out of the
+service environment. The build explicitly installs development dependencies for
+the TypeScript compiler and uses Corepack to honor the pnpm pin. Swagger UI and
+its assets ship with the runtime dependencies.
 
-The public login and registration endpoints have independent per-IP limits.
-Login allows 10 requests per 15 minutes and registration allows 5 per hour.
-Limits are held in each process. Express uses the direct peer address with the
-default proxy settings, so a reverse proxy can cause clients to share a limit.
+Use an Atlas SRV connection string with the named application database and TLS.
+Grant the service account only the database permissions it needs, including
+index creation. Use Render's documented outbound addresses for the selected
+region in the Atlas IP access list. If the Free service does not provide suitable
+egress addresses, resolve network access before deployment. An Atlas Free
+cluster is a MongoDB 8.0 replica set and has no aggregation disk spill. It limits
+connections to 500 and can pause after 30 days without connections. Smoke-test
+the intended cluster and monitor large paginated queries.
+
+Express keeps its default untrusted-proxy setting. A reverse proxy can
+therefore make clients share the per-process registration and login limits
+(5/hour and 10/15 minutes respectively). Forwarded headers do not change the
+limit key. Verify quota behavior on Render before broad public use. Free cold
+starts and an idle Atlas cluster can add startup latency.
+
+The [release audit](docs/release-audit.md) records the verified configuration,
+remaining risks and provider sources. No Render deployment has been verified.
 
 ### Available Scripts
 
@@ -463,7 +511,7 @@ default proxy settings, so a reverse proxy can cause clients to share a limit.
 |---|---|
 | `pnpm dev` | Start the development server |
 | `pnpm build` | Compile TypeScript |
-| `pnpm start` | Start the compiled application |
+| `pnpm start` | Start the compiled application from process environment variables |
 | `pnpm typecheck` | Verify TypeScript types |
 | `pnpm test` | Run regression tests without MongoDB |
 | `pnpm test:integration` | Run integration tests on a disposable MongoDB replica set |
@@ -498,14 +546,16 @@ default proxy settings, so a reverse proxy can cause clients to share a limit.
 - [x] Concurrent Users update protection
 - [ ] User deletion and related data policy
 - [x] Per-process login and registration rate limiting
+- [ ] Trusted proxy-aware shared rate limiting
 - [ ] Refresh token management
+- [ ] Likes and visitor tracking endpoints
 
 ### Quality Assurance and Deployment
 
 - [x] Initial manual integration testing
-- [ ] Complete administrative workflow testing
-- [ ] Automated unit tests
-- [ ] Automated integration tests
+- [x] Administrator bootstrap and administrative API smoke tests
+- [x] Automated HTTP, schema and integration regression tests
+- [x] Release build and graceful shutdown verification
 - [x] OpenAPI / Swagger documentation
 - [ ] Render deployment
 

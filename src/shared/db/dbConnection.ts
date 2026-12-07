@@ -18,4 +18,8 @@ export async function assertTransactionTopology(): Promise<void> {
     if (typeof topology.setName !== 'string' && topology.msg !== 'isdbgrid') {
         throw new Error('MongoDB transactions require a replica set or sharded cluster');
     }
+    // Comment reads require snapshot aggregation and the concise $lookup syntax from MongoDB 5.0.
+    if (typeof topology.maxWireVersion !== 'number' || topology.maxWireVersion < 13) {
+        throw new Error('MongoDB 5.0 or later is required');
+    }
 }

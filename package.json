@@ -7,7 +7,7 @@
     "test": "tsx --test test/*.test.ts",
     "test:integration": "tsx --test test/*.integration.ts",
     "build": "tsc",
-    "start": " node --env-file=.env dist/index.js ",
+    "start": "node dist/index.js",
     "dev": "tsx watch --env-file=.env src/index.ts",
     "typecheck": "tsc --noEmit",
     "admin:bootstrap": "node dist/bootstrap-admin.js"
@@ -23,9 +23,11 @@
     }
   },
   "packageManager": "pnpm@12.25.1",
+  "engines": {
+    "node": ">=24.22.3 <25"
+  },
   "type": "module",
   "dependencies": {
-    "@types/jsonwebtoken": "^9.0.10",
     "argon2": "^0.45.2",
     "cors": "^2.8.6",
     "express": "^5.3.0",
@@ -33,7 +35,6 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.1",
     "pino": "^10.4.0",
-    "pino-pretty": "^13.2.0",
     "swagger-ui-dist": "^5.36.0",
     "zod": "^4.6.7"
   },
@@ -41,7 +42,9 @@
     "@apidevtools/swagger-parser": "^13.1.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.11",
+    "pino-pretty": "^13.2.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }
