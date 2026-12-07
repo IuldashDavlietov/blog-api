@@ -152,6 +152,22 @@ These mechanisms represent a foundational security layer, not a comprehensive pr
 
 ## 📡 API Endpoints
 
+- **Swagger UI** `/documents/swagger/`
+- **OpenAPI 3.0.3 JSON** `/documents/openapi.json`
+
+The specification covers all 25 functional endpoints listed below. Both
+documentation URLs use the running API's origin and are available without
+authentication. The Swagger UI assets ship with the production dependencies.
+The TypeScript build compiles the specification into `dist`; no separate asset
+copy or CDN access is required.
+
+To try protected endpoints, open **POST /users/login**, select **Try it out**,
+and execute it with your account credentials. Copy `data.accessToken`, select
+**Authorize**, and paste the token without the `Bearer` prefix. Subsequent
+protected requests use that token until you log out of the Swagger UI, reload
+the page, or the token expires after 15 minutes. The UI keeps authorization in
+memory and does not send the specification to an external validator.
+
 ### System
 
 | Method | Endpoint | Access |
@@ -490,7 +506,7 @@ default proxy settings, so a reverse proxy can cause clients to share a limit.
 - [ ] Complete administrative workflow testing
 - [ ] Automated unit tests
 - [ ] Automated integration tests
-- [ ] OpenAPI / Swagger documentation
+- [x] OpenAPI / Swagger documentation
 - [ ] Render deployment
 
 ## 📚 Project Philosophy
